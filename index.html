@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrowPath.AI — Your Skills. Your Goals. Your Growth.</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{color-scheme:dark}
+  body{font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#060a16;color:#e7eaf6}
+  .grad{background:linear-gradient(135deg,#4f46e5,#7c3aed 55%,#0ea5e9)}
+  .grad-text{background:linear-gradient(90deg,#a5b4fc,#d8b4fe,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .card{background:rgba(15,21,44,.72);border:1px solid rgba(99,102,241,.18);border-radius:1.25rem;backdrop-filter:blur(10px)}
+  .fade{animation:fade .35s ease both}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .pop{animation:pop .18s ease both}
+  @keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+  .spin{animation:sp 1s linear infinite;display:inline-block}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#39406e;border-radius:99px}
+  ::-webkit-scrollbar-track{background:transparent}
+  input,select,textarea{color-scheme:dark}
+  .chip{transition:.15s}
+  a{text-decoration:none}
+  #sidebar{transition:transform .25s ease}
+  @media(max-width:1023px){#sidebar.drawer-closed{transform:translateX(-105%)}}
+</style>
+</head>
+<body class="min-h-screen">
+<div class="fixed inset-0 -z-10 pointer-events-none">
+  <div class="absolute -top-48 -left-40 w-[36rem] h-[36rem] rounded-full bg-indigo-600/25 blur-3xl"></div>
+  <div class="absolute top-1/4 -right-40 w-[32rem] h-[32rem] rounded-full bg-fuchsia-600/20 blur-3xl"></div>
+  <div class="absolute bottom-0 left-1/3 w-[30rem] h-[30rem] rounded-full bg-sky-500/15 blur-3xl"></div>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- SIDEBAR -->
+  <aside id="sidebar" class="drawer-closed fixed lg:static z-50 inset-y-0 left-0 w-64 shrink-0 flex flex-col gap-4 border-r border-indigo-500/15 bg-[#080d1f]/95 p-4 overflow-y-auto">
+    <div class="flex items-center justify-between">
+      <a href="#/" class="flex items-center gap-2">
+        <div class="w-10 h-10 rounded-xl grad grid place-items-center text-lg shadow-lg shadow-indigo-900/40">🌱</div>
+        <div>
+          <div class="font-extrabold tracking-tight leading-none">GrowPath<span class="grad-text">.AI</span></div>
+          <div class="text-[10px] text-indigo-300/70">Skills · Goals · Growth</div>
+        </div>
+      </a>
+      <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white text-xl">✕</button>
+    </div>
+    <nav id="nav" class="flex flex-col gap-1 text-sm"></nav>
+    <div class="card p-3 mt-auto">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold text-indigo-200">⚙️ Agent Activity</span>
+        <button onclick="runPipeline()" class="text-[10px] px-2 py-1 rounded-lg bg-indigo-500/20 text-indigo-200 hover:bg-indigo-500/40">Run</button>
+      </div>
+      <div data-agents class="flex flex-col gap-1"></div>
+    </div>
+    <button onclick="resetDemo()" class="text-xs w-full py-2 rounded-xl border border-rose-400/30 text-rose-200 hover:bg-rose-500/15">♻️ Reset Demo Data</button>
+  </aside>
+
+  <!-- MAIN -->
+  <main id="view" class="flex-1 min-w-0"></main>
+</div>
+
+ <div id="backdrop" onclick="toggleSidebar()" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"></div>
+ <div id="toasts" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 items-end"></div>
+
+<script>
+/* ============================== DATA ============================== */
+const KEY='growpath_v1';
+const LEVELS=['Not started','Beginner','Basic','Intermediate','Advanced','Expert'];
+const CAREERS={
+ 'Full Stack Developer':{icon:'🧩',blurb:'Build complete products: UI, APIs and database.',pay:'$70k – $140k',demand:'Very High',
+  skills:[['JavaScript',5],['HTML',4],['CSS',4],['React',4],['Node.js',4],['SQL',3],['Git',4]]},
+ 'Frontend Developer':{icon:'🎨',blurb:'Craft interfaces, layouts and user experience.',pay:'$60k – $120k',demand:'High',
+  skills:[['HTML',5],['CSS',5],['JavaScript',5],['React',4],['Git',3]]},
+ 'Backend Developer':{icon:'🛠️',blurb:'Design APIs, services and data layers.',pay:'$75k – $150k',demand:'High',
+  skills:[['Python',4],['Node.js',4],['SQL',4],['Git',4],['Docker',3]]},
+ 'Data Analyst':{icon:'📈',blurb:'Turn raw data into dashboards and decisions.',pay:'$55k – $110k',demand:'High',
+  skills:[['SQL',5],['Python',4],['Statistics',3],['Data Visualization',4],['Excel',3]]},
+ 'Data Scientist':{icon:'🔬',blurb:'Model data, run experiments and predict outcomes.',pay:'$85k – $160k',demand:'High',
+  skills:[['Python',5],['Statistics',4],['Machine Learning',4],['SQL',4],['Data Visualization',3]]},
+ 'AI/ML Engineer':{icon:'🤖',blurb:'Train, deploy and scale intelligent systems.',pay:'$95k – $180k',demand:'Exploding',
+  skills:[['Python',5],['Machine Learning',5],['Deep Learning',4],['Statistics',4],['MLOps',3]]}
+};
+const ALL_SKILLS=[...new Set(Object.values(CAREERS).flatMap(c=>c.skills.map(s=>s[0])))].sort();
+const TASKBANK={
+ 'JavaScript':['Core syntax, arrays and objects practice','DOM events + async/await drills','Build a small interactive app (todo or quiz)'],
+ 'HTML':['Semantic HTML structure practice','Forms, tables and accessibility basics','Build a static landing page from scratch'],
+ 'CSS':['Flexbox and Grid layout drills','Responsive design with media queries','Rebuild a real UI pixel-perfect'],
+ 'React':['Components, props and state','Hooks: useState, useEffect, lists','Build a small React app with routing'],
+ 'Node.js':['Node runtime, modules and npm','Express REST API and routing','Connect a database and deploy the service'],
+ 'SQL':['SELECT, WHERE and JOIN practice','Aggregations and GROUP BY queries','Design a small relational schema'],
+ 'Git':['Git basics: init, add, commit, push','Branching, merging and pull requests','Collaborate on a GitHub repository'],
+ 'Python':['Python fundamentals and data structures','Functions, modules and OOP','Automate a real task with a script'],
+ 'Statistics':['Descriptive stats and distributions','Probability and hypothesis testing','Analyse a dataset end to end'],
+ 'Data Visualization':['Charts with Chart.js or matplotlib','Dashboard storytelling and layout','Build an interactive dashboard'],
+ 'Excel':['Formulas, pivot tables and lookups','Clean and model messy data','Build a reporting workbook'],
+ 'Machine Learning':['ML workflow and supervised basics','Train models with scikit-learn','Evaluate, tune and ship a model'],
+ 'Deep Learning':['Neural nets and backprop intuition','Build a model in PyTorch or TensorFlow','Train and evaluate a small network'],
+ 'MLOps':['Versioning data and models','Deploy a model behind an API','Add monitoring and CI/CD for ML'],
+ 'Docker':['Containers and Dockerfile basics','Compose multi-service apps','Ship a containerised project']
+};
+const RESOURCES=[
+ {t:'JavaScript Guide',u:'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide',s:'JavaScript',y:'Docs',l:'Beginner',d:'The official MDN walkthrough of the language.'},
+ {t:'Learn JavaScript on MDN',u:'https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting',s:'JavaScript',y:'Course',l:'Beginner',d:'Guided scripting module with exercises.'},
+ {t:'JavaScript Algorithms & Data Structures',u:'https://www.freecodecamp.org/learn/javascript-algorithms-and-data-structures/',s:'JavaScript',y:'Course',l:'Intermediate',d:'Free certification with 300+ challenges.'},
+ {t:'Asynchronous JS: Fetch API',u:'https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API',s:'JavaScript',y:'Docs',l:'Intermediate',d:'Request data from APIs the modern way.'},
+ {t:'HTML: Structuring the Web',u:'https://developer.mozilla.org/en-US/docs/Learn/HTML',s:'HTML',y:'Docs',l:'Beginner',d:'Semantic markup, forms and media.'},
+ {t:'Responsive Web Design',u:'https://www.freecodecamp.org/learn/2022/responsive-web-design/',s:'HTML',y:'Course',l:'Beginner',d:'Build 5 projects and get certified.'},
+ {t:'CSS: Styling the Web',u:'https://developer.mozilla.org/en-US/docs/Learn/CSS',s:'CSS',y:'Docs',l:'Beginner',d:'Selectors, box model and the cascade.'},
+ {t:'CSS Flexbox Layout',u:'https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout',s:'CSS',y:'Docs',l:'Beginner',d:'Master one-dimensional layouts.'},
+ {t:'CSS Grid Layout',u:'https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout',s:'CSS',y:'Docs',l:'Intermediate',d:'Two-dimensional layout systems.'},
+ {t:'Front End Development Libraries (React)',u:'https://www.freecodecamp.org/learn/front-end-development-libraries/',s:'React',y:'Course',l:'Intermediate',d:'React, Redux and Bootstrap certification.'},
+ {t:'React Quick Start',u:'https://react.dev/learn',s:'React',y:'Docs',l:'Beginner',d:'The official interactive React introduction.'},
+ {t:'Describing the UI',u:'https://react.dev/learn/describing-the-ui',s:'React',y:'Docs',l:'Beginner',d:'Components, JSX, props and lists.'},
+ {t:'Managing State',u:'https://react.dev/learn/managing-state',s:'React',y:'Docs',l:'Advanced',d:'State structure, reducers and context.'},
+ {t:'Thinking in React',u:'https://react.dev/learn/thinking-in-react',s:'React',y:'Docs',l:'Intermediate',d:'Break a design into a component tree.'},
+ {t:'Backend Development and APIs',u:'https://www.freecodecamp.org/learn/back-end-development-and-apis/',s:'Node.js',y:'Course',l:'Intermediate',d:'Node, Express and microservices projects.'},
+ {t:'Python Tutorial',u:'https://docs.python.org/3/tutorial/',s:'Python',y:'Docs',l:'Beginner',d:'The official Python language tutorial.'},
+ {t:'Data Structures in Python',u:'https://docs.python.org/3/tutorial/datastructures.html',s:'Python',y:'Docs',l:'Beginner',d:'Lists, dicts, sets and comprehensions.'},
+ {t:'Python Classes & OOP',u:'https://docs.python.org/3/tutorial/classes.html',s:'Python',y:'Docs',l:'Intermediate',d:'Objects, inheritance and scopes.'},
+ {t:'The Python Standard Library',u:'https://docs.python.org/3/library/',s:'Python',y:'Reference',l:'Intermediate',d:'Batteries-included modules reference.'},
+ {t:'Scientific Computing with Python',u:'https://www.freecodecamp.org/learn/scientific-computing-with-python/',s:'Python',y:'Course',l:'Beginner',d:'Certification for Python foundations.'},
+ {t:'Relational Database Certification',u:'https://www.freecodecamp.org/learn/relational-database/',s:'SQL',y:'Course',l:'Beginner',d:'SQL, PostgreSQL and Bash in the browser.'},
+ {t:'Data Analysis with Python',u:'https://www.freecodecamp.org/learn/data-analysis-with-python/',s:'Data Analysis',y:'Course',l:'Intermediate',d:'NumPy, pandas and real datasets.'},
+ {t:'Machine Learning with Python',u:'https://www.freecodecamp.org/learn/machine-learning-with-python/',s:'Machine Learning',y:'Course',l:'Advanced',d:'TensorFlow models and a cat-vs-dog project.'},
+ {t:'HTTP Overview',u:'https://developer.mozilla.org/en-US/docs/Web/HTTP',s:'Docker',y:'Docs',l:'Intermediate',d:'Requests, responses, caching and CORS.'}
+];
+const QUIZ={
+ JavaScript:[
+  {q:'Which keyword declares a block-scoped variable that cannot be reassigned?',o:['var','let','const','static'],a:2,e:'const is block-scoped and cannot be reassigned (object contents can still change).'},
+  {q:'What does typeof null return?',o:['"null"','"object"','"undefined"','"boolean"'],a:1,e:'A legacy bug in JavaScript returns "object" for null and is kept for backwards compatibility.'},
+  {q:'What does [1,2,3].map(n => n * 2) return?',o:['[1,2,3]','[2,4,6]','6','undefined'],a:1,e:'map() calls the callback for each item and returns a NEW array of the results.'},
+  {q:'Which method adds an item to the end of an array?',o:['push()','pop()','shift()','unshift()'],a:0,e:'push() appends to the end; pop() removes from the end; unshift() adds at the start.'},
+  {q:'What is a closure?',o:['A loop that closes over an index','A function that remembers variables from its outer scope','A way to close a browser tab','A private class field'],a:1,e:'Closures let inner functions access outer function variables even after the outer call finished.'}],
+ Python:[
+  {q:'Which of these is immutable?',o:['list','dict','tuple','set'],a:2,e:'Tuples cannot be changed after creation; lists, dicts and sets are mutable.'},
+  {q:'What does len("GrowPath") return?',o:['7','8','9','Error'],a:1,e:'len() counts characters: G-r-o-w-P-a-t-h = 8.'},
+  {q:'How do you start a single-line comment in Python?',o:['//','<!--',' # ','/*'],a:2,e:'Python comments start with the # symbol.'},
+  {q:'What does list(range(3)) produce?',o:['[1,2,3]','[0,1,2]','[0,1,2,3]','[3]'],a:1,e:'range(n) starts at 0 and stops before n, so range(3) gives 0,1,2.'},
+  {q:'Which keyword defines a function?',o:['func','function','def','define'],a:2,e:'Python uses def my_function(): to define functions.'}],
+ CSS:[
+  {q:'Which property lets flex items wrap to a new line?',o:['flex-flow','flex-wrap','wrap-items','align-content'],a:1,e:'flex-wrap: wrap allows flex items to break onto multiple lines.'},
+  {q:'What does display: grid do?',o:['Makes text bold','Creates a two-dimensional layout with rows and columns','Removes the element','Centres text'],a:1,e:'Grid layout divides the container into rows and columns you can place items into.'},
+  {q:'Which unit is relative to the root font size?',o:['em','rem','px','vh'],a:1,e:'rem = root em, based on the html element font size (default 16px).'},
+  {q:'Which selector has the highest specificity?',o:['div','#id','.class','*'],a:0,e:'ID selectors are the most specific of these; inline styles beat them all.'},
+  {q:'position: absolute positions an element relative to…',o:['The viewport always','Its nearest positioned ancestor','The body always','Its own size'],a:1,e:'Absolutely positioned elements look for the closest ancestor with a position other than static.'}],
+ HTML:[
+  {q:'Which tag renders the largest heading?',o:['h6','h1','header','title'],a:1,e:'h1 is the top-level heading and should usually appear once per page.'},
+  {q:'Which attribute opens a link in a new tab?',o:['new="tab"','target="_blank"','open="new"','rel="tab"'],a:1,e:'target="_blank" opens the link in a new tab; add rel="noopener" for safety.'},
+  {q:'Which element marks standalone, self-contained content?',o:['div','span','article','section-nav'],a:2,e:'article is semantic and can be syndicated on its own (blog post, card, news item).'},
+  {q:'Which input type shows a native date picker?',o:['text','calendar','date','datetime-text'],a:2,e:'type="date" gives the browser built-in date picker UI.'},
+  {q:'What does the alt attribute on an image do?',o:['Makes the image load faster','Describes the image for screen readers and when it fails to load','Sets the image title tooltip colour','Crops the image'],a:1,e:'alt text is essential for accessibility and SEO.'}],
+ React:[
+  {q:'Which hook adds local state to a component?',o:['useEffect','useState','useMemo','useRef'],a:1,e:'useState returns [value, setter] and triggers a re-render when updated.'},
+  {q:'What is JSX?',o:['A CSS framework','A syntax extension that looks like HTML and compiles to JS calls','A JavaScript linter','A testing library'],a:1,e:'JSX is transpiled to React.createElement / _jsx calls.'},
+  {q:'How do you render a list correctly?',o:['With a for loop in JSX','Using .map() and giving each item a unique key','With innerHTML','Using document.write'],a:1,e:'Keys help React identify items between renders and avoid bugs.'},
+  {q:'Which hook runs code after render for side effects?',o:['useEffect','useState','useContext','useReducer'],a:0,e:'useEffect handles fetching, subscriptions and timers, with an optional cleanup.'},
+  {q:'Props are…',o:['Mutable component variables','Read-only inputs passed from parent to child','Global store values','DOM attributes only'],a:1,e:'Props flow down and must not be mutated by the child component.'}],
+ SQL:[
+  {q:'Which clause filters rows before grouping?',o:['HAVING','WHERE','GROUP BY','ORDER BY'],a:1,e:'WHERE filters individual rows; HAVING filters aggregated groups.'},
+  {q:'Which join returns only rows matching in both tables?',o:['LEFT JOIN','INNER JOIN','FULL OUTER JOIN','CROSS JOIN'],a:1,e:'INNER JOIN keeps only rows where the join condition matches on both sides.'},
+  {q:'Which function counts rows?',o:['SUM()','COUNT()','TOTAL()','NUM()'],a:1,e:'COUNT(*) counts rows, COUNT(col) counts non-null values.'},
+  {q:'Which clause filters grouped results?',o:['WHERE','HAVING','FILTER','LIMIT'],a:1,e:'HAVING applies to aggregated groups, e.g. HAVING COUNT(*) > 5.'},
+  {q:'Which statement removes a table and its structure?',o:['DELETE','TRUNCATE','DROP TABLE','REMOVE'],a:2,e:'DROP TABLE deletes the table definition and data; DELETE removes rows only.'}],
+ Git:[
+  {q:'Which command stages changes for a commit?',o:['git commit','git add','git push','git stage -a'],a:1,e:'git add moves changes into the staging area before committing.'},
+  {q:'What does git commit -m "msg" do?',o:['Uploads code to GitHub','Records a snapshot of staged changes with a message','Creates a new branch','Deletes history'],a:1,e:'A commit is a local snapshot; push sends commits to a remote.'},
+  {q:'Which command creates and switches to a new branch?',o:['git branch new-feature','git checkout -b new-feature','git merge new-feature','git push -b new-feature'],a:1,e:'checkout -b creates the branch and moves you onto it (git switch -c works too).'},
+  {q:'What is .gitignore for?',o:['Ignoring merge conflicts','Excluding files from version control','Deleting files','Locking dependencies'],a:1,e:'Patterns in .gitignore keep generated or secret files out of the repository.'},
+  {q:'Which command downloads remote commits and merges them?',o:['git fetch','git clone','git pull','git merge origin'],a:2,e:'git pull = fetch + merge of the tracked remote branch.'}],
+ 'Machine Learning':[
+  {q:'Which is a supervised learning task?',o:['Grouping customers without labels','Predicting house prices from labelled sales data','Reducing dimensions with PCA','Random exploration'],a:1,e:'Supervised learning learns from input/output pairs; the others are unsupervised.'},
+  {q:'What is overfitting?',o:['The model is too simple','The model memorises training data and fails on new data','The dataset is too large','Learning rate is too small'],a:1,e:'Overfit models score well on training data but generalise poorly.'},
+  {q:'Which metric works best for very imbalanced classification?',o:['Accuracy','F1 score / precision-recall','Mean squared error','R²'],a:1,e:'Accuracy hides minority-class failures; precision, recall and F1 are more honest.'},
+  {q:'Why split data into train and test sets?',o:['To make training faster','To evaluate on data the model never saw','To reduce file size','To satisfy the library API'],a:1,e:'Held-out data gives an unbiased estimate of real-world performance.'},
+  {q:'Which library is the standard toolkit for classical ML in Python?',o:['scikit-learn','jQuery','Tailwind','Lodash'],a:0,e:'scikit-learn provides models, pipelines, metrics and preprocessing.'}]
+};
+const TESTIMONIALS=[
+ {n:'Priya S.',r:'Career switcher → Frontend Dev',q:'The gap analysis showed me exactly which two skills to learn. I stopped watching random tutorials and followed the weekly roadmap instead.'},
+ {n:'Marcus D.',r:'B.Sc student → Data Analyst',q:'The mentor answers used my real quiz scores, so every tip felt personal. 6 weeks in, my readiness score went from 34% to 71%.'},
+ {n:'Ayesha K.',r:'Bootcamp grad → Full Stack',q:'Adaptive rules are magic — I failed the React quiz, got a revision module the same day, and passed it at 88% next week.'}
+];
+
+/* ============================== STATE ============================== */
+function today(){return new Date().toISOString().slice(0,10)}
+function demo(){
+ const p={name:'Alex Johnson',education:'B.Sc Computer Science',skills:['Python','SQL','HTML'],weak:['CSS'],
+  levels:{Python:3,SQL:3,HTML:3,CSS:1},target:'Full Stack Developer',goal:'Land a developer role and ship 2 production projects in 6 months'};
+ const act={};[1,2,3,5,6].forEach((d,i)=>{const x=new Date();x.setDate(x.getDate()-d);act[x.toISOString().slice(0,10)]=2+i;});
+ return {profile:p,quiz:{},roadmap:[],roadmapCareer:p.target,activity:act,streak:2,lastDay:today(),chat:[],notes:['Demo profile loaded: Alex Johnson']};
+}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))||demo();}catch(e){S=demo();}
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+if(!S.notes)S.notes=[];
+
+/* ============================== AGENT LAYER ============================== */
+function analyze(target){
+ const req=(CAREERS[target]||CAREERS['Full Stack Developer']).skills, P=S.profile;
+ const known=P.skills||[],weak=P.weak||[],L=P.levels||{};
+ let score=0,total=0,rows=[];
+ req.forEach(([n,tl])=>{
+  total+=tl;
+  const lvl=weak.includes(n)?Math.min(L[n]??1,2):(known.includes(n)?(L[n]??3):0);
+  const gap=Math.max(0,tl-lvl);
+  score+=Math.min(lvl,tl)/tl*tl;
+  rows.push({name:n,level:lvl,target:tl,gap,status:lvl===0?'missing':(gap===0?'existing':'weak')});
+ });
+ rows.sort((a,b)=>b.gap-a.gap||b.target-a.target);
+ const existing=rows.filter(r=>r.status==='existing'),weakR=rows.filter(r=>r.status==='weak'),missing=rows.filter(r=>r.status==='missing');
+ return {target,rows,existing,weak:weakR,missing,readiness:Math.round(score/total*100),
+  strong:existing.length,needed:rows.filter(r=>r.gap>0).length,weeks:rows.filter(r=>r.gap>0).length+1};
+}
+const AGENTS=[
+ {n:'Profile Agent',i:'🧑‍🎓',s:'idle',d:'Normalises profile data',out:'—',
+  fn:c=>{const p=S.profile;p.name=p.name||'Learner';p.skills=p.skills||[];p.weak=p.weak||[];p.levels=p.levels||{};p.target=CAREERS[p.target]?p.target:'Full Stack Developer';
+   return {profile:p,note:p.name+' · '+p.education+' → '+p.target};}},
+ {n:'SkillGap Agent',i:'🔍',s:'idle',d:'Compares skills to the target role',out:'—',
+  fn:c=>{const a=analyze(c.profile.target);return {analysis:a,note:a.existing.length+' ready · '+a.weak.length+' weak · '+a.missing.length+' missing'};}},
+ {n:'CareerMatch Agent',i:'🎯',s:'idle',d:'Scores career fit and readiness',out:'—',
+  fn:c=>{const ranked=Object.keys(CAREERS).map(k=>{const a=analyze(k);return {name:k,icon:CAREERS[k].icon,pct:a.readiness,blurb:CAREERS[k].blurb,pay:CAREERS[k].pay,demand:CAREERS[k].demand}}).sort((x,y)=>y.pct-x.pct);
+   return {match:{ranked,best:ranked[0],current:ranked.find(r=>r.name===c.profile.target)},note:'Best fit: '+ranked[0].name+' ('+ranked[0].pct+'%)'};}},
+ {n:'Roadmap Agent',i:'🗺️',s:'idle',d:'Builds the weekly plan',out:'—',
+  fn:c=>{syncRoadmap(c.analysis);return {roadmap:S.roadmap,progress:progress(),note:S.roadmap.length+' modules · '+progress()+'% done'};}},
+ {n:'Resource Agent',i:'📚',s:'idle',d:'Picks learning resources',out:'—',
+  fn:c=>{const recs=recommend(c.analysis);return {recs,note:recs.length+' resources matched'};}},
+ {n:'Assessment Agent',i:'📝',s:'idle',d:'Applies adaptive rules',out:'—',
+  fn:c=>{return {assessment:assess(c.analysis),note:Object.keys(S.quiz).length+' quizzes logged'};}},
+ {n:'Mentor Agent',i:'🤖',s:'idle',d:'Prepares mentor context',out:'—',
+  fn:c=>{return {mentorCtx:c,note:'Context ready for chat'};}}
+];
+let CTX={};
+function pipe(){let c={};AGENTS.forEach(a=>{Object.assign(c,a.fn(c));});CTX=c;return c;}
+async function runPipeline(){
+ AGENTS.forEach(a=>{a.s='idle';a.out='—';});paintAgents();
+ let c={};
+ for(const a of AGENTS){
+  a.s='running';paintAgents();await new Promise(r=>setTimeout(r,220));
+  Object.assign(c,a.fn(c));a.out=a.note;a.s='done';paintAgents();
+ }
+ CTX=c;toast('✅ All 7 agents finished — plan updated','ok');
+ if(location.hash.replace('#','')!=='/')render();
+}
+function paintAgents(){
+ const html=AGENTS.map(a=>`<div class="flex items-start gap-2 rounded-xl px-2.5 py-2 ${a.s==='running'?'bg-indigo-500/20 ring-1 ring-indigo-400/40':a.s==='done'?'bg-emerald-500/10':'bg-white/5'}">
+   <span class="text-sm ${a.s==='running'?'spin':''}">${a.s==='done'?'✅':a.s==='running'?'⏳':'⚪'}</span>
+   <div class="min-w-0">
+     <div class="text-[11px] font-semibold text-slate-100 truncate">${a.i} ${a.n}</div>
+     <div class="text-[10px] text-indigo-200/70 truncate">${a.s==='done'?a.out:a.d}</div>
+   </div></div>`).join('');
+ document.querySelectorAll('[data-agents]').forEach(el=>el.innerHTML=html);
+}
+function recommend(a){
+ const gapNames=[...a.missing.map(r=>r.name),...a.weak.map(r=>r.name)];
+ const score=r=>{const gi=gapNames.indexOf(r.s);const li=['Beginner','Intermediate','Advanced'].indexOf(r.l);
+  return (gi<0?20-gi:100-gi*10)-(gapNames[gi]&&a.weak.some(w=>w.name===r.s)?li*3:li*6);};
+ return RESOURCES.map(r=>({r,s:score(r)})).sort((x,y)=>y.s-x.s).slice(0,6).map(x=>x.r);
+}
+function assess(a){
+ const items=Object.keys(S.quiz).filter(k=>!k.includes('#')).map(sk=>{
+  const q=S.quiz[sk],pct=q.pct;let action,msg,cls;
+  if(pct<50){action='Revision module + beginner resources';msg='Below 50% — a revision week and beginner links were added to your roadmap.';cls='rose';}
+  else if(pct<=75){action='More practice recommended';msg='Between 50–75% — keep drilling exercises before moving on.';cls='amber';}
+  else {action='Level raised · next skill suggested';msg='Above 75% — skill level increased and the next gap skill was queued.';cls='emerald';}
+  return {skill:sk,pct,action,msg,cls,at:q.at};
+ });
+ const nxt=a.rows.find(r=>r.gap>0&&!S.quiz[r.name+'#promoted']);
+ return {items,nextSkill:nxt?nxt.name:null,avg:items.length?Math.round(items.reduce((s,i)=>s+i.pct,0)/items.length):null};
+}
+function progress(){const t=S.roadmap.reduce((s,m)=>s+m.tasks.length,0),d=S.roadmap.reduce((s,m)=>s+m.done.length,0);return t?Math.round(d/t*100):0;}
+function syncRoadmap(a){
+ if(S.roadmap.length&&S.roadmapCareer===a.target)return;
+ const keep=new Map(S.roadmap.map(m=>[m.title,m]));
+ const core=a.rows.filter(r=>r.gap>0).slice(0,6).map((r,i)=>{
+  const deep=r.level>0;
+  return {title:'Week '+(i+1)+' · '+(deep?r.name+' Deep Dive':r.name+' Foundations'),focus:r.name,type:'core',
+   why:(deep?'Strengthen your '+r.name+' from '+LEVELS[r.level]+' to '+LEVELS[r.target]:'Learn '+r.name+' from scratch (target: '+LEVELS[r.target]+')'),
+   tasks:TASKBANK[r.name]||['Study the fundamentals','Do 3 guided exercises','Build one small project'],done:[]};
+ });
+ const cap={title:'Week '+(core.length+1)+' · Capstone Portfolio Project',focus:a.target,type:'capstone',
+  why:'Combine every skill into 1–2 portfolio projects recruiters can open.',tasks:['Plan scope and wireframes','Build and deploy the project','Write a README and share it'],done:[]};
+ let out=[...core,cap];
+ // re-attach adaptive (revision / practice) modules
+ S.roadmap.filter(m=>m.type!=='core'&&m.type!=='capstone').forEach(m=>{if(!out.some(x=>x.title===m.title)){
+   const idx=out.findIndex(x=>x.focus===m.focus);out.splice(idx<0?0:idx+1,0,m);}});
+ out=out.map(m=>{const k=keep.get(m.title);return k?Object.assign({},m,{done:k.done}):m;});
+ S.roadmap=out;S.roadmapCareer=a.target;save();
+}
+function adaptive(skill,pct){
+ const L=S.profile.levels=S.profile.levels||{};
+ S.quiz[skill]={pct,total:5,at:new Date().toLocaleString()};
+ if(pct<50){
+  L[skill]=1;if(!S.profile.weak.includes(skill))S.profile.weak.push(skill);
+  if(!S.profile.skills.includes(skill))S.profile.skills.push(skill);
+  addModule({title:'Revision · '+skill+' Fundamentals',focus:skill,type:'revision',
+   why:'Quiz score '+pct+'% is below 50%, so a revision week plus beginner resources were added.',
+   tasks:['Re-read the beginner guide for '+skill,'Redo every exercise slowly','Explain 3 core concepts out loud'],done:[]});
+  toast('📕 Below 50% — revision module added for '+skill,'warn');
+ } else if(pct<=75){
+  if(!S.profile.skills.includes(skill))S.profile.skills.push(skill);
+  addModule({title:'Practice Sprint · '+skill,focus:skill,type:'practice',
+   why:'Quiz score '+pct+'% sits between 50–75% — more practice will lock it in.',
+   tasks:['Solve 10 practice problems in '+skill,'Refactor an old exercise','Take the quiz again'],done:[]});
+  toast('🟡 50–75% — practice sprint suggested for '+skill,'warn');
+ } else {
+  L[skill]=Math.min(5,(L[skill]??3)+1);
+  S.profile.weak=S.profile.weak.filter(w=>w!==skill);
+  if(!S.profile.skills.includes(skill))S.profile.skills.push(skill);
+  S.quiz[skill+'#promoted']=S.quiz[skill];
+  toast('🚀 Above 75% — '+skill+' level raised!','ok');
+ }
+ save();
+}
+function addModule(m){
+ if(S.roadmap.some(x=>x.title===m.title))return;
+ const i=S.roadmap.findIndex(x=>x.focus===m.focus&&x.type==='core');
+ S.roadmap.splice(i<0?0:i+1,0,m);save();
+}
+
+/* ============================== UI HELPERS ============================== */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(msg,kind='ok'){
+ const c={ok:'from-emerald-500/90 to-teal-500/90',warn:'from-amber-500/90 to-orange-500/90',err:'from-rose-500/90 to-red-500/90',info:'from-indigo-500/90 to-fuchsia-500/90'}[kind];
+ const el=document.createElement('div');
+ el.className='pop text-sm text-white px-4 py-3 rounded-2xl bg-gradient-to-r '+c+' shadow-xl shadow-black/40 max-w-xs';
+ el.textContent=msg;$('#toasts').appendChild(el);
+ setTimeout(()=>{el.style.transition='.3s';el.style.opacity=0;el.style.transform='translateY(8px)';setTimeout(()=>el.remove(),300);},2800);
+}
+const bar=(p,cls='from-indigo-500 to-fuchsia-500')=>`<div class="h-2.5 w-full rounded-full bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r ${cls} transition-all duration-700" style="width:${Math.max(2,p)}%"></div></div>`;
+const lvlName=l=>LEVELS[l]??LEVELS[0];
+function touch(){
+ const d=today();
+ if(S.lastDay!==d){S.streak=(new Date(d)-new Date(S.lastDay)===86400000)?S.streak+1:1;S.lastDay=d;}
+ S.activity[d]=(S.activity[d]||0)+1;save();
+}
+const CHARTS={};
+function mkChart(id,cfg){const el=document.getElementById(id);if(!el||!window.Chart)return;if(CHARTS[id])CHARTS[id].destroy();CHARTS[id]=new Chart(el,cfg);}
+const toggleSidebar=()=>{const s=$('#sidebar'),b=$('#backdrop');
+ if(s.classList.contains('drawer-closed')){s.classList.remove('drawer-closed');b.classList.remove('hidden');}
+ else{s.classList.add('drawer-closed');b.classList.add('hidden');}};
+function closeDrawer(){const s=$('#sidebar');if(innerWidth<1024&&!s.classList.contains('drawer-closed'))toggleSidebar();}
+
+const NAV=[['#/','🏠','Landing'],['#/dashboard','📊','Dashboard'],['#/profile','🧑‍🎓','Profile'],['#/skills','🔍','Skill Analysis'],['#/careers','🎯','Careers'],['#/roadmap','🗺️','Roadmap'],['#/resources','📚','Resources'],['#/quiz','📝','Quiz'],['#/mentor','🤖','AI Mentor']];
+function paintNav(){
+ $('#nav').innerHTML=NAV.map(([h,i,t])=>`<a href="${h}" onclick="closeDrawer()" data-nav class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition ${location.hash===h?'grad text-white font-semibold shadow-lg shadow-indigo-900/40':'text-slate-300 hover:bg-white/5 hover:text-white'}"><span>${i}</span>${t}</a>`).join('');
+}
+const topbar=t=>`<div class="lg:hidden sticky top-0 z-40 flex items-center gap-3 px-4 py-3 bg-[#080d1f]/90 backdrop-blur border-b border-indigo-500/15">
+ <button onclick="toggleSidebar()" class="w-9 h-9 rounded-xl bg-indigo-500/20 grid place-items-center">☰</button>
+ <span class="font-bold">${t}</span><span class="ml-auto text-xs px-2 py-1 rounded-lg bg-amber-500/15 text-amber-200">🔥 ${S.streak}d</span></div>`;
+
+/* ============================== PAGES ============================== */
+function Landing(){
+ const t=TESTIMONIALS[Math.floor(Date.now()/60000)%TESTIMONIALS.length];
+ return `<div class="fade">
+  <header class="flex items-center justify-between px-5 sm:px-10 py-5 max-w-7xl mx-auto">
+   <div class="flex items-center gap-2"><div class="w-10 h-10 rounded-xl grad grid place-items-center text-lg">🌱</div>
+    <div><div class="font-extrabold leading-none">GrowPath<span class="grad-text">.AI</span></div><div class="text-[10px] text-indigo-300/70">Your Skills. Your Goals. Your Growth.</div></div></div>
+   <a href="#/dashboard" class="text-xs sm:text-sm px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20">Open App →</a>
+  </header>
+  <section class="max-w-7xl mx-auto px-5 sm:px-10 pt-6 pb-14 grid lg:grid-cols-2 gap-10 items-center">
+   <div>
+    <span class="inline-flex items-center gap-2 text-[11px] px-3 py-1.5 rounded-full bg-indigo-500/15 border border-indigo-400/25 text-indigo-200">✨ 100% free · offline · no signup · no API keys</span>
+    <h1 class="mt-5 text-4xl sm:text-5xl lg:text-6xl font-black leading-[1.05]">Your Career Journey <span class="grad-text">Starts With the Right Skills.</span></h1>
+    <p class="mt-5 text-slate-300/90 text-lg max-w-xl">GrowPath.AI maps what you already know against your dream role, finds the exact gaps, and builds a week-by-week roadmap — powered by a 7-agent pipeline that runs entirely in your browser.</p>
+    <div class="mt-8 flex flex-wrap gap-3">
+     <a href="#/dashboard" class="grad px-6 py-3.5 rounded-2xl font-bold shadow-xl shadow-indigo-900/50 hover:scale-[1.02] transition">Start Your Growth Journey 🚀</a>
+     <a href="#/skills" class="px-6 py-3.5 rounded-2xl font-semibold bg-white/8 hover:bg-white/15 border border-indigo-400/25">See My Skill Gaps</a>
+    </div>
+    <div class="mt-8 flex flex-wrap gap-5 text-xs text-slate-400">
+     <span>🧠 Adaptive rules</span><span>🗺️ Weekly roadmap</span><span>📝 Skill quizzes</span><span>🤖 AI mentor chat</span>
+    </div>
+   </div>
+   <div class="card p-5 glow">
+    <div class="text-xs text-indigo-200/80 mb-3 font-semibold">⚙️ Live agent pipeline (demo)</div>
+    <div data-agents class="grid sm:grid-cols-2 gap-2"></div>
+    <button onclick="runPipeline()" class="mt-4 w-full py-2.5 rounded-xl grad font-semibold text-sm">▶ Run All Agents</button>
+   </div>
+  </section>
+  <section class="max-w-7xl mx-auto px-5 sm:px-10 pb-14">
+   <h2 class="text-2xl font-extrabold text-center">Everything you need to grow</h2>
+   <p class="text-center text-slate-400 mt-2 text-sm">Seven specialised agents work together on your plan.</p>
+   <div class="mt-8 grid md:grid-cols-3 gap-5">
+    ${[['🔍','Adaptive Skill Analysis','Compare your current skills with your target career and instantly see what is existing, weak or missing.'],
+       ['🗺️','Personalised Weekly Roadmap','A regenerated week-by-week plan with tasks, completion tracking and automatic progress percentages.'],
+       ['🤖','Mentor, Quizzes & Resources','Chat with a mentor that knows your scores, take 5-question quizzes and get curated free resources.']]
+      .map(([i,t,d])=>`<div class="card p-6 hover:-translate-y-1 transition glow"><div class="text-3xl">${i}</div><h3 class="mt-3 font-bold text-lg">${t}</h3><p class="mt-2 text-sm text-slate-400">${d}</p></div>`).join('')}
+   </div>
+  </section>
+  <section class="max-w-4xl mx-auto px-5 sm:px-10 pb-20">
+   <div class="card p-7 text-center glow">
+    <div class="text-5xl">💬</div>
+    <p class="mt-4 text-lg text-slate-200 italic">"${t.q}"</p>
+    <div class="mt-4 font-semibold">${t.n} <span class="text-slate-400 font-normal">· ${t.r}</span></div>
+    <span class="mt-3 inline-block text-[10px] px-3 py-1 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/25">⚠️ Demo testimonial — sample content only</span>
+   </div>
+  </section>
+  <footer class="border-t border-indigo-500/15 py-8 text-center text-xs text-slate-500">GrowPath.AI · Built with vanilla JS, Tailwind CSS and Chart.js · Data stays in your browser (localStorage)</footer>
+ </div>`;
+}
+function Dashboard(){
+ const c=pipe(),A=c.analysis,M=c.match,as=c.assessment;
+ const atTarget=A.rows.filter(r=>r.gap===0).length;
+ const cur=c.roadmap.find(m=>m.done.length<m.tasks.length);
+ const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));return d;});
+ const labels=days.map(d=>d.toLocaleDateString(undefined,{weekday:'short'}));
+ const data=days.map(d=>S.activity[d.toISOString().slice(0,10)]||0);
+ const r=118,C=2*Math.PI*52;
+ return `<div class="fade max-w-7xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('Dashboard')}
+  <div class="flex flex-wrap items-end justify-between gap-3 mt-2 lg:mt-0">
+   <div><h1 class="text-3xl font-extrabold">Welcome back, ${esc(S.profile.name.split(' ')[0])} 👋</h1>
+   <p class="text-slate-400 text-sm mt-1">Target: <b class="text-indigo-200">${A.target}</b> · ${esc(S.profile.education)} · ${S.streak}-day streak</p></div>
+   <div class="flex gap-2"><button onclick="runPipeline()" class="text-xs px-4 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35">⚙️ Re-run Agents</button>
+   <a href="#/roadmap" class="text-xs px-4 py-2.5 rounded-xl grad font-semibold">🗺️ Open Roadmap</a></div>
+  </div>
+  <div class="mt-6 grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+   <div class="card p-5 flex items-center gap-4 glow"><svg viewBox="0 0 120 120" class="w-24 h-24 -rotate-90"><circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,.1)" stroke-width="12" fill="none"/><circle cx="60" cy="60" r="52" stroke="url(#g1)" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-A.readiness/100)}"/><defs><linearGradient id="g1"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#d946ef"/></linearGradient></defs></svg>
+    <div><div class="text-3xl font-black">${A.readiness}%</div><div class="text-xs text-slate-400">Readiness score</div><div class="text-[11px] mt-1 ${A.readiness>=70?'text-emerald-300':A.readiness>=45?'text-amber-300':'text-rose-300'}">${A.readiness>=70?'Interview ready 🎯':A.readiness>=45?'Getting there 💪':'Early stage 🌱'}</div></div></div>
+   <div class="card p-5"><div class="text-3xl">🔥</div><div class="text-3xl font-black mt-1">${S.streak}</div><div class="text-xs text-slate-400">Day streak</div><div class="mt-3">${bar(Math.min(100,S.streak/14*100),'from-amber-500 to-orange-400')}</div></div>
+   <div class="card p-5"><div class="text-3xl">✅</div><div class="text-3xl font-black mt-1">${atTarget}<span class="text-base text-slate-400">/${A.rows.length}</span></div><div class="text-xs text-slate-400">Skills at target level</div><div class="mt-3">${bar(atTarget/A.rows.length*100,'from-emerald-500 to-teal-400')}</div></div>
+   <div class="card p-5"><div class="text-3xl">🗺️</div><div class="text-3xl font-black mt-1">${c.progress}%</div><div class="text-xs text-slate-400">Roadmap completed</div><div class="mt-3">${bar(c.progress)}</div></div>
+  </div>
+  <div class="mt-5 grid lg:grid-cols-3 gap-5">
+   <div class="card p-5 lg:col-span-2">
+    <div class="flex items-center justify-between"><h2 class="font-bold">📈 Weekly Activity</h2><span class="text-xs text-slate-400">tasks + quizzes per day</span></div>
+    <div class="h-56 mt-4"><canvas id="actChart"></canvas></div>
+   </div>
+   <div class="card p-5">
+    <h2 class="font-bold">🎯 Next Tasks</h2>
+    ${cur?`<div class="mt-3"><div class="text-xs px-2.5 py-1.5 rounded-lg bg-indigo-500/15 text-indigo-200 inline-block">${cur.title}</div>
+     <div class="mt-3 space-y-2">${cur.tasks.map((t,i)=>`<label class="flex items-start gap-2.5 text-sm cursor-pointer bg-white/5 hover:bg-white/10 rounded-xl p-2.5 transition">
+       <input type="checkbox" ${cur.done.includes(i)?'checked':''} onchange="toggleTask(${S.roadmap.indexOf(cur)},${i})" class="mt-0.5 accent-indigo-500">
+       <span class="${cur.done.includes(i)?'line-through text-slate-500':''}">${esc(t)}</span></label>`).join('')}</div>
+      <button onclick="completeModule(${S.roadmap.indexOf(cur)})" class="mt-3 w-full py-2 rounded-xl grad font-semibold text-sm">Mark as Completed ✅</button></div>`
+    :`<p class="mt-4 text-sm text-emerald-300">All modules complete! 🎉 Set a new career goal or retake quizzes to go deeper.</p>`}
+   </div>
+  </div>
+  <div class="mt-5 grid lg:grid-cols-3 gap-5">
+   <div class="card p-5 lg:col-span-2">
+    <h2 class="font-bold">🧠 Adaptive Insights</h2>
+    <div class="mt-3 space-y-2 text-sm">
+     ${as.items.length?as.items.map(i=>`<div class="flex items-start gap-3 p-3 rounded-xl bg-white/5"><span class="text-lg">${i.cls==='rose'?'📕':i.cls==='amber'?'🟡':'🚀'}</span><div><b>${i.skill} · ${i.pct}%</b><div class="text-xs text-slate-400">${i.msg}</div></div></div>`).join(''):'<p class="text-slate-400">No quiz results yet — take a quiz to unlock adaptive recommendations.</p>'}
+     ${as.nextSkill?`<div class="p-3 rounded-xl bg-emerald-500/10 text-emerald-200 text-xs">➡️ Next skill suggested: <b>${as.nextSkill}</b></div>`:''}
+    </div>
+   </div>
+   <div class="card p-5"><h2 class="font-bold">⚙️ Agent Activity</h2><div data-agents class="mt-3 flex flex-col gap-1.5"></div></div>
+  </div>
+ </div>`;
+}
+function Profile(){
+ const p=S.profile;
+ const skillChip=n=>{const on=p.skills.includes(n);const wk=p.weak.includes(n);
+  return `<button onclick="toggleSkill('${n}')" class="chip text-xs px-3 py-1.5 rounded-full border ${on?'bg-indigo-500/25 border-indigo-400/50 text-white':'bg-white/5 border-white/10 text-slate-400 hover:text-white'}">${on?'✅':'➕'} ${n}${wk?' ⚠️':''}</button>`;};
+ return `<div class="fade max-w-5xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('Profile')}
+  <h1 class="text-3xl font-extrabold mt-2 lg:mt-0">🧑‍🎓 Your Profile</h1>
+  <p class="text-slate-400 text-sm mt-1">Everything the agents know about you. Update it and every page recalculates.</p>
+  <div class="card p-6 mt-5 glow">
+   <div class="grid sm:grid-cols-2 gap-4">
+    <label class="block"><span class="text-xs text-indigo-200">Full name</span>
+     <input id="pName" value="${esc(p.name)}" class="mt-1.5 w-full px-4 py-2.5 rounded-xl bg-white/5 border border-indigo-400/20 focus:border-indigo-400 outline-none"></label>
+    <label class="block"><span class="text-xs text-indigo-200">Education</span>
+     <input id="pEdu" value="${esc(p.education)}" class="mt-1.5 w-full px-4 py-2.5 rounded-xl bg-white/5 border border-indigo-400/20 focus:border-indigo-400 outline-none"></label>
+    <label class="block sm:col-span-2"><span class="text-xs text-indigo-200">Target career</span>
+     <select id="pTarget" onchange="setCareer(this.value)" class="mt-1.5 w-full px-4 py-2.5 rounded-xl bg-white/5 border border-indigo-400/20 outline-none">
+      ${Object.keys(CAREERS).map(k=>`<option ${k===p.target?'selected':''}>${k}</option>`).join('')}</select></label>
+    <label class="block sm:col-span-2"><span class="text-xs text-indigo-200">Growth goal</span>
+     <textarea id="pGoal" rows="2" class="mt-1.5 w-full px-4 py-2.5 rounded-xl bg-white/5 border border-indigo-400/20 focus:border-indigo-400 outline-none">${esc(p.goal||'')}</textarea></label>
+   </div>
+   <div class="mt-6">
+    <div class="flex items-center justify-between"><span class="text-xs text-indigo-200">✅ Skills you know (click to add/remove)</span><span class="text-[11px] text-slate-500">⚠️ marks a weak skill</span></div>
+    <div class="mt-2 flex flex-wrap gap-2">${ALL_SKILLS.map(skillChip).join('')}</div>
+    <div class="mt-3 flex gap-2"><input id="pCustom" placeholder="Add a custom skill…" class="flex-1 px-3 py-2 rounded-xl bg-white/5 border border-indigo-400/20 text-sm outline-none">
+     <button onclick="addCustom()" class="px-4 py-2 rounded-xl bg-indigo-500/25 text-sm">Add</button></div>
+   </div>
+   <div class="mt-6">
+    <span class="text-xs text-indigo-200">⚠️ Skills you feel weak in</span>
+    <div class="mt-2 flex flex-wrap gap-2">${ALL_SKILLS.map(n=>{const on=p.weak.includes(n);return `<button onclick="toggleWeak('${n}')" class="chip text-xs px-3 py-1.5 rounded-full border ${on?'bg-amber-500/25 border-amber-400/50 text-amber-100':'bg-white/5 border-white/10 text-slate-400 hover:text-white'}">${on?'⚠️':'○'} ${n}</button>`}).join('')}</div>
+   </div>
+   <div class="mt-7 flex flex-wrap gap-3">
+    <button onclick="saveProfile()" class="grad px-6 py-3 rounded-xl font-bold">💾 Save Profile</button>
+    <button onclick="resetDemo()" class="px-6 py-3 rounded-xl border border-rose-400/30 text-rose-200 hover:bg-rose-500/15 text-sm">♻️ Reset Demo Data</button>
+   </div>
+  </div>
+  <div class="card p-5 mt-5"><h2 class="font-bold text-sm">🧾 Known levels</h2>
+   <div class="mt-3 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">${p.skills.map(n=>`<div class="bg-white/5 rounded-xl p-3"><div class="flex justify-between text-sm"><b>${n}</b><span class="text-indigo-200 text-xs">${lvlName(p.levels[n]??3)}</span></div>
+    <div class="mt-2">${bar((p.levels[n]??3)/5*100)}</div></div>`).join('')||'<p class="text-sm text-slate-400">No skills yet.</p>'}</div></div>
+ </div>`;
+}
+function Skills(){
+ const c=pipe(),A=c.analysis;
+ const col=(title,icon,list,cls)=>`<div class="card p-5"><h2 class="font-bold">${icon} ${title} <span class="text-xs text-slate-400">(${list.length})</span></h2>
+  <div class="mt-3 space-y-2">${list.map(r=>`<div class="p-3 rounded-xl bg-white/5"><div class="flex justify-between text-sm"><b>${r.name}</b><span class="text-xs ${cls}">${lvlName(r.level)} → ${lvlName(r.target)}</span></div>
+   <div class="mt-2">${bar(r.level/r.target*100,cls.includes('emerald')?'from-emerald-500 to-teal-400':cls.includes('amber')?'from-amber-500 to-orange-400':'from-rose-500 to-red-400')}</div></div>`).join('')||'<p class="text-sm text-slate-400">None 🎉</p>'}</div></div>`;
+ return `<div class="fade max-w-7xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('Skill Analysis')}
+  <h1 class="text-3xl font-extrabold mt-2 lg:mt-0">🔍 Skill Analysis</h1>
+  <p class="text-slate-400 text-sm mt-1">Benchmarked against <b class="text-indigo-200">${A.target}</b> · readiness ${A.readiness}% · ${A.needed} skills need work</p>
+  <div class="mt-5 grid lg:grid-cols-2 gap-5">
+   <div class="card p-5"><h2 class="font-bold">🕸️ Skill Radar (you vs target)</h2><div class="h-80 mt-3"><canvas id="radar"></canvas></div></div>
+   <div class="card p-5"><h2 class="font-bold">📋 Requirement Matrix</h2>
+    <div class="mt-3 overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-slate-400"><tr><th class="text-left py-2">Skill</th><th class="text-left py-2">Status</th><th class="text-left py-2">Level</th><th class="text-left py-2">Gap</th></tr></thead>
+    <tbody>${A.rows.map(r=>`<tr class="border-t border-white/5"><td class="py-2.5 font-medium">${r.name}</td>
+     <td><span class="text-[10px] px-2 py-1 rounded-full ${r.status==='existing'?'bg-emerald-500/20 text-emerald-200':r.status==='weak'?'bg-amber-500/20 text-amber-200':'bg-rose-500/20 text-rose-200'}">${r.status}</span></td>
+     <td class="text-slate-300">${lvlName(r.level)}</td><td class="text-slate-400">${r.gap||'—'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="mt-4 grid grid-cols-3 gap-3 text-center">
+     ${[['Strong',A.existing.length,'emerald'],['Weak',A.weak.length,'amber'],['Missing',A.missing.length,'rose']].map(([t,n,c])=>`<div class="rounded-xl bg-white/5 p-3"><div class="text-2xl font-black">${n}</div><div class="text-[11px] text-slate-400">${t}</div></div>`).join('')}
+    </div></div>
+  </div>
+  <div class="mt-5 grid lg:grid-cols-3 gap-5">
+   ${col('Existing Skills','✅',A.existing,'text-emerald-300')}
+   ${col('Weak Areas','⚠️',A.weak,'text-amber-300')}
+   ${col('Missing Skills','❌',A.missing,'text-rose-300')}
+  </div>
+  <div class="mt-5 flex flex-wrap gap-3"><a href="#/quiz" class="grad px-5 py-3 rounded-xl font-semibold text-sm">📝 Test a skill</a><a href="#/roadmap" class="px-5 py-3 rounded-xl bg-white/8 text-sm border border-indigo-400/25">🗺️ See the plan</a></div>
+ </div>`;
+}
+function Careers(){
+ const c=pipe(),cur=S.profile.target;
+ return `<div class="fade max-w-7xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('Careers')}
+  <h1 class="text-3xl font-extrabold mt-2 lg:mt-0">🎯 Career Paths</h1>
+  <p class="text-slate-400 text-sm mt-1">Pick a goal — your gaps, readiness and roadmap regenerate instantly (quiz history is kept).</p>
+  <div class="mt-6 grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
+   ${c.match.ranked.map(r=>{const on=r.name===cur;return `<div class="card p-5 ${on?'ring-2 ring-indigo-400/60 glow':''}">
+    <div class="flex items-start justify-between"><div class="text-3xl">${r.icon}</div>
+     <span class="text-[10px] px-2 py-1 rounded-full ${on?'grad text-white':'bg-white/10 text-slate-300'}">${on?'Current goal':'Best fit #'+(c.match.ranked.indexOf(r)+1)}</span></div>
+    <h2 class="mt-3 font-bold text-lg">${r.name}</h2><p class="text-xs text-slate-400 mt-1">${r.blurb}</p>
+    <div class="mt-4"><div class="flex justify-between text-xs mb-1.5"><span class="text-slate-400">Match with your skills</span><b class="${r.pct>=70?'text-emerald-300':r.pct>=45?'text-amber-300':'text-rose-300'}">${r.pct}%</b></div>${bar(r.pct)}</div>
+    <div class="mt-4 flex gap-4 text-[11px] text-slate-400"><span>💰 ${r.pay}</span><span>📊 ${r.demand} demand</span></div>
+    <button onclick="setCareer('${r.name}')" class="mt-4 w-full py-2.5 rounded-xl text-sm font-semibold ${on?'bg-emerald-500/20 text-emerald-200':'grad'}">${on?'✅ Selected':'Set as my goal'}</button>
+   </div>`}).join('')}
+  </div>
+ </div>`;
+}
+function Roadmap(){
+ const c=pipe(),R=c.roadmap;
+ return `<div class="fade max-w-5xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('Roadmap')}
+  <div class="flex flex-wrap items-end justify-between gap-3 mt-2 lg:mt-0">
+   <div><h1 class="text-3xl font-extrabold">🗺️ Weekly Roadmap</h1><p class="text-slate-400 text-sm mt-1">Generated for <b class="text-indigo-200">${c.analysis.target}</b> · ${R.length} modules</p></div>
+   <button onclick="forceRegen()" class="text-xs px-4 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/35">🔄 Regenerate plan</button>
+  </div>
+  <div class="card p-5 mt-5"><div class="flex justify-between text-sm mb-2"><b>Overall completion</b><span class="font-black text-indigo-200">${c.progress}%</span></div>${bar(c.progress)}
+   <p class="text-xs text-slate-400 mt-2">${R.reduce((s,m)=>s+m.done.length,0)} of ${R.reduce((s,m)=>s+m.tasks.length,0)} tasks done · streak ${S.streak} days 🔥</p></div>
+  <div class="mt-5 space-y-4">
+   ${R.map((m,i)=>{const done=m.done.length===m.tasks.length,pct=Math.round(m.done.length/m.tasks.length*100);
+    const badge=m.type==='revision'?['bg-rose-500/20 text-rose-200','📕 Revision']:m.type==='practice'?['bg-amber-500/20 text-amber-200','🟡 Practice']:m.type==='capstone'?['bg-fuchsia-500/20 text-fuchsia-200','🏆 Capstone']:['bg-indigo-500/20 text-indigo-200','📘 Core'];
+    return `<div class="card p-5 ${done?'opacity-70':''}">
+     <div class="flex flex-wrap items-start justify-between gap-3">
+      <div><div class="flex items-center gap-2"><span class="text-[10px] px-2 py-1 rounded-full ${badge[0]}">${badge[1]}</span><h3 class="font-bold">${m.title}</h3></div>
+       <p class="text-xs text-slate-400 mt-1.5">${m.why}</p></div>
+      <span class="text-xs ${done?'text-emerald-300':'text-slate-400'}">${done?'✅ Completed':pct+'% done'}</span>
+     </div>
+     <div class="mt-3">${bar(pct,done?'from-emerald-500 to-teal-400':'from-indigo-500 to-fuchsia-500')}</div>
+     <div class="mt-3 space-y-2">${m.tasks.map((t,j)=>`<label class="flex items-start gap-2.5 text-sm cursor-pointer bg-white/5 hover:bg-white/10 rounded-xl p-2.5 transition">
+       <input type="checkbox" ${m.done.includes(j)?'checked':''} onchange="toggleTask(${i},${j})" class="mt-0.5 accent-indigo-500">
+       <span class="${m.done.includes(j)?'line-through text-slate-500':''}">${esc(t)}</span></label>`).join('')}</div>
+     <button onclick="completeModule(${i})" class="mt-3 w-full py-2.5 rounded-xl font-semibold text-sm ${done?'bg-emerald-500/20 text-emerald-200':'grad'}">${done?'↩︎ Reopen module':'Mark as Completed ✅'}</button>
+    </div>`}).join('')}
+  </div>
+ </div>`;
+}
+function Resources(){
+ const c=pipe(),recs=c.recs;
+ return `<div class="fade max-w-6xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('Resources')}
+  <h1 class="text-3xl font-extrabold mt-2 lg:mt-0">📚 Learning Resources</h1>
+  <p class="text-slate-400 text-sm mt-1">Curated free links from developer.mozilla.org, freecodecamp.org, react.dev and docs.python.org.</p>
+  <div class="card p-4 mt-5 flex flex-col sm:flex-row gap-3">
+   <input id="qSearch" oninput="paintRes()" placeholder="🔎 Search resources, skills or topics…" class="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-indigo-400/20 outline-none">
+   <select id="qSkill" onchange="paintRes()" class="px-4 py-2.5 rounded-xl bg-white/5 border border-indigo-400/20 outline-none">
+    <option value="">All skills</option>${[...new Set(RESOURCES.map(r=>r.s))].sort().map(s=>`<option>${s}</option>`).join('')}</select>
+   <select id="qLevel" onchange="paintRes()" class="px-4 py-2.5 rounded-xl bg-white/5 border border-indigo-400/20 outline-none">
+    <option value="">All levels</option>${['Beginner','Intermediate','Advanced'].map(l=>`<option>${l}</option>`).join('')}</select>
+  </div>
+  <div id="resOut" class="mt-5 grid sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+  <div class="card p-5 mt-6"><h2 class="font-bold">🌟 Recommended for your gaps</h2>
+   <div class="mt-3 grid sm:grid-cols-2 gap-3">${recs.map(r=>`<a href="${r.u}" target="_blank" rel="noopener" class="flex items-start gap-3 p-3 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 transition"><span class="text-xl">🔗</span><div><b class="text-sm">${r.t}</b><div class="text-[11px] text-indigo-200/80">${r.s} · ${r.l} · ${new URL(r.u).hostname}</div></div></a>`).join('')}</div></div>
+ </div>`;
+}
+function paintRes(){
+ const out=$('#resOut');if(!out)return;
+ const q=($('#qSearch')?.value||'').toLowerCase(),sk=$('#qSkill')?.value||'',lv=$('#qLevel')?.value||'';
+ const list=RESOURCES.filter(r=>(!q||(r.t+r.s+r.d).toLowerCase().includes(q))&&(!sk||r.s===sk)&&(!lv||r.l===lv));
+ out.innerHTML=list.length?list.map(r=>`<a href="${r.u}" target="_blank" rel="noopener" class="card p-5 block hover:-translate-y-1 transition glow">
+   <div class="flex items-center justify-between"><span class="text-[10px] px-2 py-1 rounded-full bg-indigo-500/20 text-indigo-200">${r.y}</span><span class="text-[10px] text-slate-400">${r.l}</span></div>
+   <h3 class="mt-3 font-bold text-sm">${r.t}</h3><p class="text-xs text-slate-400 mt-1.5">${r.d}</p>
+   <div class="mt-3 flex items-center justify-between text-[11px]"><span class="text-indigo-200">🏷️ ${r.s}</span><span class="text-slate-500 truncate max-w-[55%]">${new URL(r.u).hostname.replace('www.','')} ↗</span></div></a>`).join('')
+  :'<p class="text-slate-400 text-sm">No resources match your filters.</p>';
+}
+let QZ={skill:null,i:0,ans:[]};
+function Quiz(){
+ const c=pipe(),topics=Object.keys(QUIZ);
+ const gapSet=new Set([...c.analysis.missing.map(r=>r.name),...c.analysis.weak.map(r=>r.name)]);
+ return `<div class="fade max-w-3xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('Quiz')}
+  <h1 class="text-3xl font-extrabold mt-2 lg:mt-0">📝 Skill Assessment</h1>
+  <p class="text-slate-400 text-sm mt-1">5 multiple-choice questions per skill. Your score drives the adaptive rules.</p>
+  <div class="card p-5 mt-5">
+   <span class="text-xs text-indigo-200">Choose a skill</span>
+   <div class="mt-3 flex flex-wrap gap-2">${topics.map(t=>{const h=S.quiz[t],g=gapSet.has(t);
+    return `<button onclick="startQuiz('${t}')" class="chip text-xs px-3 py-2 rounded-xl border ${QZ.skill===t?'grad text-white border-transparent':'bg-white/5 border-white/10 hover:border-indigo-400/40'}">${g?'🎯 ':''}${t}${h?` <span class="text-[10px] ${h.pct>=75?'text-emerald-300':h.pct>=50?'text-amber-300':'text-rose-300'}">${h.pct}%</span>`:''}</button>`}).join('')}</div>
+   <p class="text-[11px] text-slate-500 mt-2">🎯 = a gap skill from your current career plan.</p>
+  </div>
+  <div id="quizBox" class="mt-5"></div>
+  ${Object.keys(S.quiz).length?`<div class="card p-5 mt-5"><h2 class="font-bold">📊 Quiz history</h2>
+   <div class="mt-3 space-y-2">${Object.entries(S.quiz).filter(([k])=>!k.includes('#')).map(([k,v])=>`<div class="flex items-center gap-3 text-sm"><b class="w-32 shrink-0">${k}</b><div class="flex-1">${bar(v.pct,v.pct>=75?'from-emerald-500 to-teal-400':v.pct>=50?'from-amber-500 to-orange-400':'from-rose-500 to-red-400')}</div><span class="w-12 text-right">${v.pct}%</span></div>`).join('')}</div></div>`:''}
+ </div>`;
+}
+function startQuiz(sk){QZ={skill:sk,i:0,ans:Array(5).fill(null)};paintQuiz();}
+function paintQuiz(){
+ const box=$('#quizBox');if(!box)return;
+ if(!QZ.skill){box.innerHTML='<div class="card p-8 text-center text-slate-400">Pick a skill above to begin 👆</div>';return;}
+ const qs=QUIZ[QZ.skill];
+ if(QZ.i>=qs.length){
+  const pct=Math.round(QZ.ans.filter((a,i)=>a===qs[i].a).length/qs.length*100);
+  adaptive(QZ.skill,pct);touch();
+  const rule=pct<50?'📕 Below 50% — a revision module and beginner resources were added.':pct<=75?'🟡 50–75% — more practice recommended.':'🚀 Above 75% — skill level raised and next skill suggested!';
+  box.innerHTML=`<div class="card p-7 text-center pop glow">
+   <div class="text-5xl">${pct>=75?'🏆':pct>=50?'💪':'📚'}</div>
+   <div class="text-4xl font-black mt-3 grad-text">${pct}%</div>
+   <p class="text-slate-300 mt-1">${QZ.ans.filter((a,i)=>a===qs[i].a).length} of ${qs.length} correct on ${QZ.skill}</p>
+   <div class="mt-4 p-4 rounded-xl bg-white/5 text-sm">${rule}</div>
+   <div class="mt-4 space-y-2 text-left">${qs.map((q,i)=>`<div class="p-3 rounded-xl ${QZ.ans[i]===q.a?'bg-emerald-500/10':'bg-rose-500/10'} text-sm"><b>Q${i+1}. ${esc(q.q)}</b>
+     <div class="text-xs mt-1 text-slate-300">Correct: <b>${q.o[q.a]}</b> — ${esc(q.e)}</div></div>`).join('')}</div>
+   <div class="mt-5 flex flex-wrap gap-3 justify-center"><button onclick="startQuiz('${QZ.skill}')" class="px-5 py-2.5 rounded-xl bg-white/8 text-sm border border-indigo-400/25">🔁 Retake</button>
+    <button onclick="QZ={skill:null,i:0,ans:[]};go('#/quiz')" class="px-5 py-2.5 rounded-xl bg-white/8 text-sm border border-indigo-400/25">📚 Another skill</button>
+    <a href="#/roadmap" class="grad px-5 py-2.5 rounded-xl text-sm font-semibold">🗺️ View updated roadmap</a></div></div>`;
+  return;
+ }
+ const q=qs[QZ.i],picked=QZ.ans[QZ.i];
+ box.innerHTML=`<div class="card p-6 glow">
+  <div class="flex items-center justify-between text-xs text-slate-400"><span>${QZ.skill} · Question ${QZ.i+1}/${qs.length}</span><span>${Math.round(QZ.i/qs.length*100)}%</span></div>
+  <div class="mt-2">${bar(QZ.i/qs.length*100)}</div>
+  <h2 class="mt-5 font-bold text-lg">${esc(q.q)}</h2>
+  <div class="mt-4 space-y-2">${q.o.map((o,i)=>{const sel=picked===i;
+   return `<button ${picked!==null?'disabled':''} onclick="answer(${i})" class="w-full text-left px-4 py-3 rounded-xl text-sm transition ${picked===null?'bg-white/5 hover:bg-indigo-500/20 border border-white/10':i===q.a?'bg-emerald-500/20 border border-emerald-400/40':sel?'bg-rose-500/20 border border-rose-400/40':'bg-white/5 border border-white/10 opacity-60'}">${String.fromCharCode(65+i)}. ${esc(o)}</button>`}).join('')}</div>
+  ${picked!==null?`<div class="mt-4 p-4 rounded-xl bg-indigo-500/10 text-sm pop"><b class="${picked===q.a?'text-emerald-300':'text-rose-300'}">${picked===q.a?'✅ Correct!':'❌ Not quite.'}</b> <span class="text-slate-300">${esc(q.e)}</span></div>
+   <button onclick="nextQ()" class="mt-4 w-full py-3 rounded-xl grad font-bold">${QZ.i===qs.length-1?'See my score 🏁':'Next question →'}</button>`:''}
+ </div>`;
+}
+function answer(i){QZ.ans[QZ.i]=i;paintQuiz();}
+function nextQ(){QZ.i++;paintQuiz();}
+function Mentor(){
+ const c=pipe();
+ const sugg=['What are my biggest skill gaps?','What should I learn this week?','How ready am I for my target career?','Which resources should I use?','How did I do in my last quiz?'];
+ return `<div class="fade max-w-4xl mx-auto px-4 sm:px-8 py-6">
+  ${topbar('AI Mentor')}
+  <h1 class="text-3xl font-extrabold mt-2 lg:mt-0">🤖 AI Mentor</h1>
+  <p class="text-slate-400 text-sm mt-1">Answers are built from your real profile, gaps, roadmap and quiz scores — no external API.</p>
+  <div class="card mt-5 p-5 flex flex-col" style="min-height:60vh">
+   <div id="chat" class="flex-1 overflow-y-auto space-y-3 pr-1" style="max-height:52vh"></div>
+   <div class="mt-4 flex flex-wrap gap-2">${sugg.map(s=>`<button onclick="ask('${s.replace(/'/g,"\\'")}')" class="text-[11px] px-3 py-1.5 rounded-full bg-white/5 border border-indigo-400/25 hover:bg-indigo-500/25">${s}</button>`).join('')}</div>
+   <div class="mt-3 flex gap-2"><input id="chatIn" onkeydown="if(event.key==='Enter')send()" placeholder="Ask your mentor anything…" class="flex-1 px-4 py-3 rounded-xl bg-white/5 border border-indigo-400/20 outline-none">
+    <button onclick="send()" class="grad px-5 rounded-xl font-bold">Send</button></div>
+   <div class="text-[10px] text-slate-500 mt-2">Mentor context: ${c.analysis.target} · readiness ${c.analysis.readiness}% · ${c.analysis.needed} gap skills · ${Object.keys(S.quiz).length} quizzes logged</div>
+  </div>
+ </div>`;
+}
+function fmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b class="text-indigo-200">$1</b>').replace(/\n/g,'<br>');}
+function bubble(who,text){
+ const me=who==='me';
+ const el=document.createElement('div');
+ el.className='flex '+(me?'justify-end':'justify-start');
+ el.innerHTML=`<div class="${me?'grad text-white':'card text-slate-200'} max-w-[85%] px-4 py-3 rounded-2xl text-sm shadow-lg">${fmt(text)}</div>`;
+ $('#chat').appendChild(el);$('#chat').scrollTop=1e6;
+}
+function paintChat(){const c=$('#chat');if(!c)return;c.innerHTML='';(S.chat.length?S.chat:[['bot','Hi **'+S.profile.name.split(' ')[0]+'**! 👋 I am your GrowPath mentor. Ask me about your gaps, your weekly plan, or which resources to use next.']]).forEach(([w,t])=>bubble(w,t));}
+function ask(q){$('#chatIn').value=q;send();}
+function send(){
+ const inp=$('#chatIn'),q=inp.value.trim();if(!q)return;
+ inp.value='';bubble('me',q);S.chat.push(['me',q]);
+ const typing=document.createElement('div');typing.id='typing';typing.className='flex justify-start';
+ typing.innerHTML='<div class="card px-4 py-3 rounded-2xl text-sm">🤖 thinking…</div>';$('#chat').appendChild(typing);$('#chat').scrollTop=1e6;
+ setTimeout(()=>{const r=mentorReply(q);typing.remove();bubble('bot',r);S.chat.push(['bot',r]);if(S.chat.length>40)S.chat=S.chat.slice(-40);touch();save();},420);
+}
+function mentorReply(q){
+ const c=pipe(),A=c.analysis,as=c.assessment,P=S.profile,s=q.toLowerCase(),nl='\n';
+ const first=P.name.split(' ')[0];
+ const topGap=[...A.missing,...A.weak].slice(0,4);
+ const nextMod=c.roadmap.find(m=>m.done.length<m.tasks.length);
+ if(/^(hi|hey|hello|hii|yo)\b/.test(s))return `Hey ${first}! 👋 You are at **${A.readiness}% readiness** for **${A.target}** with a ${S.streak}-day streak 🔥\nAsk me about your gaps, this week's plan, or which quiz to take next.`;
+ if(/gap|missing|weak|lack|weakness|shortfall/.test(s)){
+  if(!topGap.length)return `Great news ${first} — nothing is missing for **${A.target}** right now! Focus on your capstone project 🏆`;
+  return `Here is your gap report for **${A.target}** 📊\n\n✅ Existing/strong: ${A.existing.map(r=>r.name).join(', ')||'none yet'}\n⚠️ Weak: ${A.weak.map(r=>r.name+' ('+lvlName(r.level)+'→'+lvlName(r.target)+')').join(', ')||'none'}\n❌ Missing: ${A.missing.map(r=>r.name).join(', ')||'none'}\n\nStart with **${topGap[0].name}** — it is the highest-impact gap. Open the Roadmap page for week 1 tasks.`;}
+ if(/this week|next step|what should i do|today|plan|roadmap|start|weekend/.test(s)){
+  if(!nextMod)return `Your roadmap is fully complete 🎉 Try a harder career goal in Careers, or retake quizzes to push levels to Advanced.`;
+  const t=nextMod.tasks.find((x,i)=>!nextMod.done.includes(i))||nextMod.tasks[0];
+  return `Your next module is **${nextMod.title}** (${nextMod.done.length}/${nextMod.tasks.length} tasks done).\n\n🎯 Do this first: ${t}\n\nWhy: ${nextMod.why}\n\nAfter that, aim for **${c.roadmap[c.roadmap.indexOf(nextMod)+1]?.title||'the capstone project'}**. Small daily wins keep the streak alive 🔥`;}
+ if(/ready|score|percent|prepared|interview/.test(s))
+  return `Your readiness for **${A.target}** is **${A.readiness}%**.\n\n${A.readiness>=70?'You are in interview-ready territory 🎯 — polish your capstone and start applying.':A.readiness>=45?'Solid middle ground 💪 — close the remaining gaps and your score jumps fast.':'Early stage 🌱 — focus on the missing skills first, one per week.'}\n\nSkills at target: **${A.existing.length}/${A.rows.length}**. Best-fit alternative role: **${c.match.best.name}** at ${c.match.best.pct}%.`;
+ if(/quiz|test|assessment|score history|last quiz/.test(s)){
+  if(!as.items.length)return `You have not taken a quiz yet 📝 Try **${(c.analysis.missing[0]||{}).name||'JavaScript'}** — 5 questions, instant explanations, and your roadmap adapts to the result.`;
+  const last=as.items[as.items.length-1];
+  return `Quiz summary 📝\n\n${as.items.map(i=>`${i.cls==='rose'?'📕':i.cls==='amber'?'🟡':'🚀'} **${i.skill}** — ${i.pct}% · ${i.action}`).join('\n')}\n\nAverage score: **${as.avg}%**. ${last.pct<50?'Your last result triggered a revision module — redo it, then retake the quiz.':last.pct<=75?'Keep practising '+last.skill+' before moving on.':'Nice work! Push the next gap skill next.'}`;}
+ if(/resource|course|link|tutorial|book|read|where.*(learn|study)/.test(s)){
+  const r=c.recs.slice(0,3);
+  return `Based on your gaps I recommend these free resources 📚\n\n${r.map((x,i)=>`${i+1}. **${x.t}** — ${x.s} (${x.l})\n   ${x.u}`).join('\n\n')}\n\nAll are free, official docs or courses. Open the Resources page to search and filter more.`;}
+ if(/career|role|job|switch|salary|pay|demand/.test(s)){
+  const b=c.match.best,cur=c.match.current;
+  return `Career fit check 🎯\n\nYour current goal **${cur.name}** matches your skills at **${cur.pct}%**.\nYour strongest alternative is **${b.icon} ${b.name}** at **${b.pct}%** (${b.pay}, ${b.demand} demand).\n\nSwitching goals regenerates your roadmap instantly, and your quiz history stays saved. Want me to compare one specific role?`;}
+ if(/time|how long|weeks|duration|timeline|fast/.test(s)){
+  const w=c.roadmap.length,h=Math.ceil(c.roadmap.filter(m=>m.done.length<m.tasks.length).length);
+  return `At one module per week, your plan takes about **${h} more week${h===1?'':'s'}** (${w} modules total, ${c.progress}% already done).\n\nTwo modules per week halves that — but protect the streak first 🔥 consistency beats intensity.`;}
+ for(const r of A.rows){
+  if(s.includes(r.name.toLowerCase())){
+   const bank=(TASKBANK[r.name]||['Study the fundamentals','Do guided exercises','Build a small project']);
+   return `**${r.name}** check-in 📌\n\nYour level: ${lvlName(r.level)} · target for ${A.target}: ${lvlName(r.target)} · gap: ${r.gap||0}\n${S.quiz[r.name]?`Last quiz: **${S.quiz[r.name].pct}%**`:''}\n\nDo these next:\n1. ${bank[0]}\n2. ${bank[1]}\n3. ${bank[2]}\n\n${r.gap>2?'Treat it as a full week of focus.':r.gap>0?'A focused weekend should close this.':'You are at target — keep it sharp with a project.'}`;}
+ }
+ return `Good question, ${first}! Here is where you stand:\n\n🎯 Target: **${A.target}** · readiness **${A.readiness}%**\n🗺️ Next module: **${nextMod?nextMod.title:'capstone project'}**\n🧠 Top gap: **${topGap[0]?topGap[0].name:'none — you are on target!'}**\n📝 Quizzes logged: ${Object.keys(S.quiz).length}\n\nTry asking: "what are my gaps", "what should I learn this week", "which resources for React", or name any skill like **JavaScript**.`;
+}
+
+/* ============================== ACTIONS ============================== */
+function harvestForm(){
+ const pn=$('#pName');if(!pn)return;
+ S.profile.name=pn.value.trim()||S.profile.name;
+ S.profile.education=$('#pEdu').value.trim()||S.profile.education;
+ S.profile.goal=$('#pGoal').value.trim();
+}
+function toggleSkill(n){
+ harvestForm();
+ const i=S.profile.skills.indexOf(n);
+ if(i<0){S.profile.skills.push(n);S.profile.levels[n]=S.profile.levels[n]??3;}else{S.profile.skills.splice(i,1);S.profile.weak=S.profile.weak.filter(w=>w!==n);}
+ save();toast(i<0?'✅ Added '+n:'➖ Removed '+n,'info');render();
+}
+function toggleWeak(n){
+ harvestForm();
+ const i=S.profile.weak.indexOf(n);
+ if(i<0){if(!S.profile.skills.includes(n)){S.profile.skills.push(n);S.profile.levels[n]=S.profile.levels[n]??1;}S.profile.weak.push(n);S.profile.levels[n]=Math.min(S.profile.levels[n]??1,2);}
+ else S.profile.weak.splice(i,1);
+ save();toast(i<0?'⚠️ Marked weak: '+n:'💪 No longer weak: '+n,'info');render();
+}
+function addCustom(){
+ const v=($('#pCustom').value||'').trim();if(!v)return;
+ if(!S.profile.skills.includes(v)){S.profile.skills.push(v);S.profile.levels[v]=3;}
+ $('#pCustom').value='';save();toast('✅ Added '+v,'info');render();
+}
+function saveProfile(){
+ const t=$('#pTarget').value;
+ S.profile.name=$('#pName').value.trim()||'Learner';
+ S.profile.education=$('#pEdu').value.trim()||'Self-taught';
+ S.profile.goal=$('#pGoal').value.trim();
+ const changed=t!==S.profile.target;S.profile.target=t;
+ save();pipe();toast(changed?'🎯 Goal updated — roadmap regenerated':'💾 Profile saved','ok');
+ if(changed)location.hash='#/roadmap';else render();
+}
+function setCareer(name){
+ harvestForm();
+ if(name===S.profile.target){toast('ℹ️ '+name+' is already your goal','info');return;}
+ S.profile.target=name;S.profile.levels=S.profile.levels||{};
+ (CAREERS[name].skills).forEach(([n])=>{if(S.profile.skills.includes(n)&&!S.profile.levels[n])S.profile.levels[n]=3;});
+ S.roadmap=[];S.roadmapCareer=name;save();pipe();
+ toast('🎯 Goal set to '+name+' — roadmap regenerated, quiz history kept','ok');
+ render();
+}
+function forceRegen(){S.roadmap=[];S.roadmapCareer='';save();pipe();toast('🔄 Roadmap regenerated','info');render();}
+function toggleTask(mi,ti){
+ const m=S.roadmap[mi];if(!m)return;
+ m.done=m.done.includes(ti)?m.done.filter(x=>x!==ti):[...m.done,ti].sort((a,b)=>a-b);
+ touch();save();render();
+}
+function completeModule(mi){
+ const m=S.roadmap[mi];if(!m)return;
+ const full=m.done.length===m.tasks.length;
+ m.done=full?[]:m.tasks.map((_,i)=>i);
+ touch();save();
+ toast(full?'↩︎ Module reopened':'✅ '+m.title+' completed!','ok');
+ render();
+}
+function resetDemo(){
+ localStorage.removeItem(KEY);S=demo();save();Object.keys(CHARTS).forEach(k=>CHARTS[k].destroy());pipe();
+ toast('♻️ Demo data reset — Alex Johnson restored','info');location.hash='#/dashboard';render();
+}
+function go(h){location.hash=h;}
+
+/* ============================== ROUTER ============================== */
+const ROUTES={'/':Landing,'/dashboard':Dashboard,'/profile':Profile,'/skills':Skills,'/careers':Careers,'/roadmap':Roadmap,'/resources':Resources,'/quiz':Quiz,'/mentor':Mentor};
+function render(){
+ const path=location.hash.replace('#','')||'/';
+ const page=ROUTES[path]||Landing;
+ const sb=$('#sidebar');
+ if(path==='/'){sb.style.display='none';$('#backdrop').classList.add('hidden');}
+ else{sb.style.display='';if(innerWidth<1024&&!sb.classList.contains('drawer-closed')){sb.classList.add('drawer-closed');$('#backdrop').classList.add('hidden');}}
+ $('#view').innerHTML=page();
+ paintNav();paintAgents();
+ if(path==='/dashboard'){
+  const d=[...Array(7)].map((_,i)=>{const x=new Date();x.setDate(x.getDate()-(6-i));return x;});
+  mkChart('actChart',{type:'bar',data:{labels:d.map(x=>x.toLocaleDateString(undefined,{weekday:'short'})),
+   datasets:[{label:'Actions',data:d.map(x=>S.activity[x.toISOString().slice(0,10)]||0),backgroundColor:['#6366f1','#7c3aed','#a855f7','#8b5cf6','#6366f1','#7c3aed','#38bdf8'],borderRadius:10}]},
+   options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0},grid:{color:'rgba(255,255,255,.06)'}},x:{grid:{display:false}}}}});
+ }
+ if(path==='/skills'){
+  const A=pipe().analysis;
+  mkChart('radar',{type:'radar',data:{labels:A.rows.map(r=>r.name),datasets:[
+   {label:'Your level',data:A.rows.map(r=>r.level),backgroundColor:'rgba(99,102,241,.25)',borderColor:'#818cf8',pointBackgroundColor:'#818cf8',borderWidth:2},
+   {label:'Target level',data:A.rows.map(r=>r.target),backgroundColor:'rgba(217,70,239,.14)',borderColor:'#e879f9',pointBackgroundColor:'#e879f9',borderWidth:2,borderDash:[5,4]}]},
+   options:{responsive:true,maintainAspectRatio:false,scales:{r:{min:0,max:5,ticks:{stepSize:1,backdropColor:'transparent',color:'#94a3b8'},grid:{color:'rgba(255,255,255,.08)'},angleLines:{color:'rgba(255,255,255,.08)'},pointLabels:{color:'#cbd5e1',font:{size:11}}}},plugins:{legend:{labels:{color:'#cbd5e1',boxWidth:12}}}}});
+ }
+ if(path==='/resources')paintRes();
+ if(path==='/quiz')paintQuiz();
+ if(path==='/mentor')paintChat();
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+window.addEventListener('hashchange',render);
+pipe();render();
+if(location.hash===''||location.hash==='#')location.hash='#/';
+setTimeout(runPipeline,500);
+toast('👋 Welcome to GrowPath.AI — demo data loaded','info');
+</script>
+</body>
+</html>
